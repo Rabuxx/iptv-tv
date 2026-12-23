@@ -164,7 +164,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 AppDialogHost(state.dialog, vm)
-                cast?.let { controller -> Box(Modifier.fillMaxSize()) { CastOverlay(controller) } }
+                cast?.let { controller ->
+                    LaunchedEffect(state.subtitles) { controller.applySubtitleSettings(state.subtitles) }
+                    Box(Modifier.fillMaxSize()) { CastOverlay(controller, state.subtitles, vm::updateSubtitles) }
+                }
             }
         }
     }
