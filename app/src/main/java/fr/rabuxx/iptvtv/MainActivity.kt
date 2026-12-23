@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -223,8 +225,37 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Installe l'app YouTube sur la TV pour voir la bande-annonce", Toast.LENGTH_LONG).show()
     }
 
+    /** Envoie ce que le lecteur allait lire vers la Chromecast. Faux si ce n'est pas possible. */
+    private fun castRoute(route: Route, positionMs: Long? = null): Boolean {
+        val controller = cast ?: return false
+        when (route) {
+            is Route.LivePlayer -> {
+                val media = route.channels.getOrNull(route.index)?.let(vm::castLive) ?: return false
+                controller.cast(media)
+            }
+            is Route.VodPlayer -> {
+                val start = positionMs ?: if (route.fromStart) 0L else vm.resumePosition(route.resumeKey)
+                val (media, file) = vm.castVod(route, start) ?: return false
+                if (file != null) controller.castFile(media, file) else controller.cast(media)
+            }
+            else -> return false
+        }
+        return true
+    }
+
     @Composable
     private fun Screen(route: Route, state: UiState) {
+        // Déjà connecté à une Chromecast : une nouvelle lecture part sur la TV, pas sur la tablette
+        // (l'abonnement peut n'autoriser qu'une seule connexion)
+        var toChromecast by remember(route) {
+            mutableStateOf((route is Route.LivePlayer || route is Route.VodPlayer) && cast?.connectedTo != null)
+        }
+        if (toChromecast) {
+            LaunchedEffect(route) {
+                if (!castRoute(route) || !vm.back()) toChromecast = false
+            }
+            return
+        }
         when (route) {
             Route.Login -> LoginScreen(
                 initial = state.savedCredentials,
@@ -288,6 +319,9 @@ class MainActivity : ComponentActivity() {
                 channel = route.channel,
                 detail = state.replay,
                 onPlay = { vm.playReplay(route.channel, it) },
+                onCast = cast?.let { controller ->
+                    { program -> vm.castReplay(route.channel, program)?.let(controller::cast) }
+                },
             )
 
             Route.Downloads -> DownloadsScreen(
@@ -383,6 +417,8 @@ class MainActivity : ComponentActivity() {
                     onSavePosition = { pos, dur -> vm.savePosition(route, pos, dur) },
                     onFinished = { vm.back() },
                     onWatched = { seconds -> vm.recordVod(route, seconds) },
+                    // Le lecteur de la tablette se ferme et la Chromecast reprend au même endroit
+                    onCast = if (cast != null) ({ pos: Long -> if (castRoute(route, pos)) vm.back() }) else null,
                 )
             }
         }

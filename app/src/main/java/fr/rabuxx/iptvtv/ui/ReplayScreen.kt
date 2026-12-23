@@ -48,7 +48,13 @@ import java.util.Locale
 
 /** Programmes passés d'une chaîne, regroupés par jour, à relancer comme une vidéo. */
 @Composable
-fun ReplayScreen(channel: Channel, detail: Detail<List<EpgProgram>>, onPlay: (EpgProgram) -> Unit) {
+fun ReplayScreen(
+    channel: Channel,
+    detail: Detail<List<EpgProgram>>,
+    onPlay: (EpgProgram) -> Unit,
+    /** Tablette : envoie le programme vers une Chromecast. Null sur TV. */
+    onCast: ((EpgProgram) -> Unit)? = null,
+) {
     val programs = detail.data.orEmpty()
     val byDay = remember(programs) { programs.groupBy { dayKey(it.startTs) } } // déjà trié du plus récent au plus ancien
 
@@ -115,14 +121,23 @@ fun ReplayScreen(channel: Channel, detail: Detail<List<EpgProgram>>, onPlay: (Ep
                 ) {
                     items(dayPrograms.size, key = { "${dayPrograms[it].startTs}-$it" }) { i ->
                         val program = dayPrograms[i]
-                        ProgramRow(
-                            program = program,
-                            modifier = if (i == focusIndex) Modifier.focusRequester(focus) else Modifier,
-                            onClick = {
-                                lastPlayed = program.startTs
-                                onPlay(program)
-                            },
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ProgramRow(
+                                program = program,
+                                modifier = Modifier.weight(1f)
+                                    .then(if (i == focusIndex) Modifier.focusRequester(focus) else Modifier),
+                                onClick = {
+                                    lastPlayed = program.startTs
+                                    onPlay(program)
+                                },
+                            )
+                            if (onCast != null) {
+                                ChipButton(label = "Chromecast", selected = false, onClick = { onCast(program) })
+                            }
+                        }
                     }
                 }
             }

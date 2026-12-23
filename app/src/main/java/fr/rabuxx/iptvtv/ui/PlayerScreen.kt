@@ -886,6 +886,8 @@ fun VodPlayerScreen(
     onSavePosition: (positionMs: Long, durationMs: Long) -> Unit,
     onFinished: () -> Unit,
     onWatched: (seconds: Long) -> Unit,
+    /** Tablette : envoie la vidéo vers une Chromecast à la position donnée. Null sur TV. */
+    onCast: ((positionMs: Long) -> Unit)? = null,
 ) {
     val net = remember { NetCounter() }
     val player = rememberIptvPlayer(vod = true, counter = net)
@@ -1167,7 +1169,16 @@ fun VodPlayerScreen(
                     }
 
                     if (touchScreen) {
-                        Box(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 32.dp)) {
+                        Row(
+                            Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 32.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (onCast != null) {
+                                ChipButton(label = "Chromecast", selected = false, onClick = {
+                                    // Pas encore démarré : on garde la position de reprise
+                                    onCast(if (everReady) player.currentPosition else startPositionMs)
+                                })
+                            }
                             ChipButton(label = "✕  Fermer", selected = false, onClick = onFinished)
                         }
                         Row(

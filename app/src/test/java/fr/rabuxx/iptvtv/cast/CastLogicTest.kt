@@ -11,6 +11,15 @@ class CastLogicTest {
         assertEquals("video/x-matroska", castContentType("mkv"))
         assertEquals("video/mp4", castContentType("inconnu"))
     }
+
+    @Test
+    fun replayEnvoyeEnHls() {
+        assertEquals(
+            "http://s/timeshift/u/p/60/2026-10-27:21-00/12.m3u8",
+            castUrl("http://s/timeshift/u/p/60/2026-10-27:21-00/12.ts"),
+        )
+        assertEquals("http://s/movie/u/p/12.mkv", castUrl("http://s/movie/u/p/12.mkv"))
+    }
 }
 
 class ByteRangeTest {
