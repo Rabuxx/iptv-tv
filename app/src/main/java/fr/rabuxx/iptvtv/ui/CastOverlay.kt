@@ -59,7 +59,7 @@ fun BoxScope.CastOverlay(cast: CastController) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            device?.let { Text("Sur $it", color = TextSecondary, fontSize = 12.sp, maxLines = 1) }
+            device?.let { Text(if (cast.local && cast.title != null) "Sur $it · fichier de la tablette, sans internet" else "Sur $it", color = TextSecondary, fontSize = 12.sp, maxLines = 1) }
             if (device != null && !cast.live && cast.durationMs > 0) CastProgress(cast)
             Row(
                 Modifier.fillMaxWidth(),

@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
             is Route.VodPlayer -> {
                 val start = positionMs ?: if (route.fromStart) 0L else vm.resumePosition(route.resumeKey)
                 val (media, file) = vm.castVod(route, start) ?: return false
-                if (file != null) controller.castFile(media, file) else controller.cast(media)
+                controller.cast(media, file)
             }
             else -> return false
         }
@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onDownload = { ext -> vm.downloadMovie(route.movie, ext) },
                 onCast = cast?.let { controller ->
-                    { ext -> vm.castMovie(route.movie, ext)?.let(controller::cast) }
+                    { ext -> vm.castMovie(route.movie, ext)?.let { (media, file) -> controller.cast(media, file) } }
                 },
             )
 
@@ -311,7 +311,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onDownload = { vm.downloadEpisode(route.series, it) },
                 onCast = cast?.let { controller ->
-                    { episode -> vm.castEpisode(route.series, episode)?.let(controller::cast) }
+                    { episode -> vm.castEpisode(route.series, episode)?.let { (media, file) -> controller.cast(media, file) } }
                 },
             )
 

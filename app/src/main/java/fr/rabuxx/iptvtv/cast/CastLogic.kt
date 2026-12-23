@@ -10,6 +10,8 @@ data class CastMedia(
     val positionMs: Long,
     /** Chaîne en direct : pas de durée ni d'avance/recul. */
     val live: Boolean = false,
+    /** Fichier téléchargé, diffusé par la tablette sur le Wi-Fi local. */
+    val local: Boolean = false,
 )
 
 /** Type du fichier annoncé à la Chromecast. */
