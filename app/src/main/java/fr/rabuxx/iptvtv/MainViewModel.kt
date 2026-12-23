@@ -24,6 +24,7 @@ import fr.rabuxx.iptvtv.data.Episode
 import fr.rabuxx.iptvtv.data.FAVORITES_CATEGORY
 import fr.rabuxx.iptvtv.data.Favorites
 import fr.rabuxx.iptvtv.cast.CastMedia
+import fr.rabuxx.iptvtv.cast.castUrl
 import fr.rabuxx.iptvtv.data.DownloadItem
 import fr.rabuxx.iptvtv.data.DownloadState
 import fr.rabuxx.iptvtv.data.Downloads
@@ -531,6 +532,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             url = c.episodeUrl(episode),
             extension = episode.extension,
             positionMs = store.position(episodeKey(episode)),
+        )
+    }
+
+    /** Fichier téléchargé à diffuser, et sa position de reprise. */
+    fun castDownload(item: DownloadItem): Pair<CastMedia, java.io.File>? {
+        val file = downloads.localFile(item) ?: return null
+        return CastMedia(item.title, item.subtitle, item.image, item.url, item.extension, store.position(item.id)) to file
+    }
+
+    /** Vidéo ouverte dans le lecteur : film, épisode, replay, ou fichier téléchargé (renvoyé en second). */
+    fun castVod(route: Route.VodPlayer, positionMs: Long): Pair<CastMedia, java.io.File?>? {
+        if (route.url.startsWith("file:")) {
+            val item = _state.value.downloads.firstOrNull { it.id == route.resumeKey } ?: return null
+            val (media, file) = castDownload(item) ?: return null
+            return media.copy(positionMs = positionMs) to file
+        }
+        val url = castUrl(route.url)
+        return CastMedia(
+            title = route.title,
+            subtitle = route.subtitle,
+            image = route.history?.movie?.poster ?: route.episode?.image ?: route.series?.backdrop,
+            url = url,
+            extension = url.substringAfterLast('.'),
+            positionMs = positionMs,
+        ) to null
+    }
+
+    fun castReplay(channel: Channel, program: EpgProgram): CastMedia? {
+        val url = castUrl(client?.replayUrl(channel, program) ?: return null)
+        return CastMedia(program.title, channel.name, channel.icon, url, url.substringAfterLast('.'), 0)
+    }
+
+    /** Chaîne en direct : flux HLS, le seul format direct que lit le récepteur Chromecast standard. */
+    fun castLive(channel: Channel): CastMedia? {
+        val c = client ?: return null
+        return CastMedia(
+            title = channel.name,
+            subtitle = "En direct",
+            image = channel.icon,
+            url = c.liveUrl(channel, "m3u8"),
+            extension = "m3u8",
+            positionMs = 0,
+            live = true,
         )
     }
 

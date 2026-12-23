@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +44,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import fr.rabuxx.iptvtv.ui.AppDialogHost
@@ -71,13 +76,16 @@ class MainActivity : ComponentActivity() {
 
     /** Chromecast : sur tablette et téléphone seulement. */
     private var cast: CastController? = null
+    private var touchScreen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Lancement depuis l'accueil Android TV (« À suivre ») ou une notification de rappel
         if (savedInstanceState == null) vm.handleDeepLink(intent?.data)
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+        touchScreen = !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        if (touchScreen) {
             cast = CastController.create(this)
+            hideSystemBars()
         }
 
         setContent {
@@ -161,6 +169,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && touchScreen) hideSystemBars()
+    }
+
+    /** Plein écran sur tablette : les barres système ne reviennent qu'en glissant depuis le bord. */
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     /** Toute touche réveille l'économiseur d'écran, sans agir sur l'écran qu'il recouvre. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (vm.state.value.screensaverActive) {
@@ -168,6 +190,15 @@ class MainActivity : ComponentActivity() {
             return true
         }
         vm.onUserActivity()
+        // Pendant un cast, les touches de volume de la tablette règlent la Chromecast
+        val controller = cast
+        val volumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volumeKey && controller?.connectedTo != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                controller.changeVolume(if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) 0.05 else -0.05)
+            }
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -194,8 +225,37 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Installe l'app YouTube sur la TV pour voir la bande-annonce", Toast.LENGTH_LONG).show()
     }
 
+    /** Envoie ce que le lecteur allait lire vers la Chromecast. Faux si ce n'est pas possible. */
+    private fun castRoute(route: Route, positionMs: Long? = null): Boolean {
+        val controller = cast ?: return false
+        when (route) {
+            is Route.LivePlayer -> {
+                val media = route.channels.getOrNull(route.index)?.let(vm::castLive) ?: return false
+                controller.cast(media)
+            }
+            is Route.VodPlayer -> {
+                val start = positionMs ?: if (route.fromStart) 0L else vm.resumePosition(route.resumeKey)
+                val (media, file) = vm.castVod(route, start) ?: return false
+                if (file != null) controller.castFile(media, file) else controller.cast(media)
+            }
+            else -> return false
+        }
+        return true
+    }
+
     @Composable
     private fun Screen(route: Route, state: UiState) {
+        // Déjà connecté à une Chromecast : une nouvelle lecture part sur la TV, pas sur la tablette
+        // (l'abonnement peut n'autoriser qu'une seule connexion)
+        var toChromecast by remember(route) {
+            mutableStateOf((route is Route.LivePlayer || route is Route.VodPlayer) && cast?.connectedTo != null)
+        }
+        if (toChromecast) {
+            LaunchedEffect(route) {
+                if (!castRoute(route) || !vm.back()) toChromecast = false
+            }
+            return
+        }
         when (route) {
             Route.Login -> LoginScreen(
                 initial = state.savedCredentials,
@@ -259,6 +319,9 @@ class MainActivity : ComponentActivity() {
                 channel = route.channel,
                 detail = state.replay,
                 onPlay = { vm.playReplay(route.channel, it) },
+                onCast = cast?.let { controller ->
+                    { program -> vm.castReplay(route.channel, program)?.let(controller::cast) }
+                },
             )
 
             Route.Downloads -> DownloadsScreen(
@@ -267,6 +330,9 @@ class MainActivity : ComponentActivity() {
                 onPlay = vm::playDownload,
                 onRetry = vm::retryDownload,
                 onRemove = vm::removeDownload,
+                onCast = cast?.let { controller ->
+                    { item -> vm.castDownload(item)?.let { (media, file) -> controller.castFile(media, file) } }
+                },
             )
 
             Route.Sport -> SportScreen(
@@ -323,6 +389,15 @@ class MainActivity : ComponentActivity() {
                             onJumpToNumber = vm::jumpToChannelNumber,
                             onWatched = vm::recordLive,
                             onMultiView = if (state.multiViewAvailable) ({ ch: fr.rabuxx.iptvtv.data.Channel -> vm.openMultiView(listOf(ch)) }) else null,
+                            // Le lecteur de la tablette se ferme : une seule connexion pour la Chromecast
+                            onCast = cast?.let { controller ->
+                                { ch: fr.rabuxx.iptvtv.data.Channel ->
+                                    vm.castLive(ch)?.let { media ->
+                                        controller.cast(media)
+                                        vm.back()
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -342,6 +417,8 @@ class MainActivity : ComponentActivity() {
                     onSavePosition = { pos, dur -> vm.savePosition(route, pos, dur) },
                     onFinished = { vm.back() },
                     onWatched = { seconds -> vm.recordVod(route, seconds) },
+                    // Le lecteur de la tablette se ferme et la Chromecast reprend au même endroit
+                    onCast = if (cast != null) ({ pos: Long -> if (castRoute(route, pos)) vm.back() }) else null,
                 )
             }
         }
