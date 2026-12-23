@@ -48,6 +48,10 @@ class CastController private constructor(context: Context, private val castConte
         private set
     var live by mutableStateOf(false)
         private set
+
+    /** Vrai quand la vidéo vient de la tablette, sans passer par internet. */
+    var local by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -124,8 +128,11 @@ class CastController private constructor(context: Context, private val castConte
             error = "Connecte la tablette au même Wi-Fi que la Chromecast"
             return
         }
-        cast(media.copy(url = url))
+        cast(media.copy(url = url, local = true))
     }
+
+    /** Fichier téléchargé s'il existe, sinon adresse du serveur. */
+    fun cast(media: CastMedia, file: File?) = if (file != null) castFile(media, file) else cast(media)
 
     fun connect(route: MediaRouter.RouteInfo) {
         closePicker(keepPending = true)
@@ -199,6 +206,7 @@ class CastController private constructor(context: Context, private val castConte
         positionMs = 0
         durationMs = 0
         connectedTo = null
+        local = false
         title = null
         playing = false
     }
@@ -222,6 +230,7 @@ class CastController private constructor(context: Context, private val castConte
             .build()
         title = media.title
         live = media.live
+        local = media.local
         remote.load(request).setResultCallback { result ->
             if (!result.status.isSuccess) {
                 title = null

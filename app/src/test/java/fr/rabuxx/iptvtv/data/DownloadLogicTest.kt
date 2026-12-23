@@ -57,4 +57,13 @@ class DownloadLogicTest {
     fun echecAvecCodeHttp() {
         assertEquals("Échec : le serveur a répondu HTTP 403", downloadDetail(item("a", DownloadState.Failed).copy(failureCode = 403)))
     }
+
+    @Test
+    fun seulUnTelechargementCompletEstDiffuseEnLocal() {
+        val done = DownloadItem("m:1", "Film", null, null, "u", "mkv", state = DownloadState.Done)
+        val running = done.copy(id = "m:2", state = DownloadState.Running)
+        assertEquals(done, finishedDownload(listOf(running, done), "m:1"))
+        assertEquals(null, finishedDownload(listOf(running, done), "m:2"))
+        assertEquals(null, finishedDownload(listOf(running, done), "m:3"))
+    }
 }

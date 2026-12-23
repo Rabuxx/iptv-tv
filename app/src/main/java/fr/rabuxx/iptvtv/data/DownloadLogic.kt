@@ -45,6 +45,10 @@ fun nextDownload(items: List<DownloadItem>): DownloadItem? =
     if (items.any { it.state == DownloadState.Running }) null
     else items.firstOrNull { it.state == DownloadState.Queued }
 
+/** Téléchargement terminé d'un film ou d'un épisode ; un fichier encore incomplet ne compte pas. */
+fun finishedDownload(items: List<DownloadItem>, id: String): DownloadItem? =
+    items.firstOrNull { it.id == id && it.state == DownloadState.Done }
+
 /** Libellé du bouton de téléchargement d'un contenu. */
 fun downloadLabel(item: DownloadItem?): String {
     if (item == null) return "⬇  Télécharger"

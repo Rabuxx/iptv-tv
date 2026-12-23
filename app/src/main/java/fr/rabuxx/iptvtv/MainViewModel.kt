@@ -25,6 +25,7 @@ import fr.rabuxx.iptvtv.data.FAVORITES_CATEGORY
 import fr.rabuxx.iptvtv.data.Favorites
 import fr.rabuxx.iptvtv.cast.CastMedia
 import fr.rabuxx.iptvtv.cast.castUrl
+import fr.rabuxx.iptvtv.data.finishedDownload
 import fr.rabuxx.iptvtv.data.DownloadItem
 import fr.rabuxx.iptvtv.data.DownloadState
 import fr.rabuxx.iptvtv.data.Downloads
@@ -517,13 +518,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun castMovie(movie: Movie, extension: String?): CastMedia? {
+    /** Le fichier déjà téléchargé, s'il est complet : on ne repasse jamais par le serveur dans ce cas. */
+    private fun castDownloaded(id: String): Pair<CastMedia, java.io.File>? =
+        finishedDownload(_state.value.downloads, id)?.let(::castDownload)
+
+    /** Le fichier (renvoyé en second) est null quand la vidéo n'est pas téléchargée. */
+    fun castMovie(movie: Movie, extension: String?): Pair<CastMedia, java.io.File?>? {
+        castDownloaded(movieKey(movie))?.let { return it }
         val c = client ?: return null
         val ext = extension ?: movie.extension
-        return CastMedia(movie.name, null, movie.poster, c.movieUrl(movie, ext), ext, store.position(movieKey(movie)))
+        return CastMedia(movie.name, null, movie.poster, c.movieUrl(movie, ext), ext, store.position(movieKey(movie))) to null
     }
 
-    fun castEpisode(series: Series, episode: Episode): CastMedia? {
+    fun castEpisode(series: Series, episode: Episode): Pair<CastMedia, java.io.File?>? {
+        castDownloaded(episodeKey(episode))?.let { return it }
         val c = client ?: return null
         return CastMedia(
             title = series.name,
@@ -532,7 +540,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             url = c.episodeUrl(episode),
             extension = episode.extension,
             positionMs = store.position(episodeKey(episode)),
-        )
+        ) to null
     }
 
     /** Fichier téléchargé à diffuser, et sa position de reprise. */
@@ -543,11 +551,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Vidéo ouverte dans le lecteur : film, épisode, replay, ou fichier téléchargé (renvoyé en second). */
     fun castVod(route: Route.VodPlayer, positionMs: Long): Pair<CastMedia, java.io.File?>? {
-        if (route.url.startsWith("file:")) {
-            val item = _state.value.downloads.firstOrNull { it.id == route.resumeKey } ?: return null
-            val (media, file) = castDownload(item) ?: return null
-            return media.copy(positionMs = positionMs) to file
-        }
+        castDownloaded(route.resumeKey)?.let { (media, file) -> return media.copy(positionMs = positionMs) to file }
+        if (route.url.startsWith("file:")) return null
         val url = castUrl(route.url)
         return CastMedia(
             title = route.title,
