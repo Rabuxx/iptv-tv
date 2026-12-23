@@ -38,7 +38,12 @@ class LocalFileServer {
     private var server: ServerSocket? = null
 
     /** Adresse du fichier, ou null si la tablette n'a pas d'adresse sur le réseau local. */
-    fun serve(file: File, contentType: String, address: String? = localAddress()): String? {
+    fun serve(
+        file: File,
+        contentType: String,
+        subtitles: CastSubtitles? = null,
+        address: String? = localAddress(),
+    ): String? {
         stop()
         val host = address ?: return null
         val token = UUID.randomUUID().toString()
@@ -48,7 +53,7 @@ class LocalFileServer {
             runCatching {
                 while (!socket.isClosed) {
                     val client = socket.accept()
-                    thread(isDaemon = true) { client.use { handle(it, file, contentType, token) } }
+                    thread(isDaemon = true) { client.use { handle(it, file, contentType, token, subtitles) } }
                 }
             }
         }
@@ -60,7 +65,7 @@ class LocalFileServer {
         server = null
     }
 
-    private fun handle(client: Socket, file: File, contentType: String, token: String) {
+    private fun handle(client: Socket, file: File, contentType: String, token: String, subtitles: CastSubtitles?) {
         runCatching {
             val reader = BufferedInputStream(client.getInputStream()).bufferedReader(Charsets.ISO_8859_1)
             val requestLine = reader.readLine().orEmpty().split(' ')
@@ -69,8 +74,24 @@ class LocalFileServer {
                 .associate { (name, value) -> name.trim().lowercase() to value.trim() }
             val out = client.getOutputStream()
             val method = requestLine.getOrNull(0)
+            // Vérification préalable du navigateur de la Chromecast, dès qu'il y a des sous-titres
+            if (method == "OPTIONS") {
+                out.write("HTTP/1.1 204 No Content\r\n$CORS_HEADERS\r\nConnection: close\r\n\r\n".toByteArray())
+                return@runCatching
+            }
             if ((method != "GET" && method != "HEAD") || requestLine.getOrNull(1)?.startsWith("/$token/") != true) {
                 out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                return@runCatching
+            }
+            val subtitleId = requestLine[1].removePrefix("/$token/$SUBTITLE_PATH").removeSuffix(".vtt").toLongOrNull()
+            if (subtitleId != null) {
+                val body = subtitles?.webVtt(subtitleId).orEmpty().toByteArray()
+                out.write(
+                    ("HTTP/1.1 200 OK\r\nContent-Type: text/vtt; charset=utf-8\r\nContent-Length: ${body.size}\r\n" +
+                        "$CORS_HEADERS\r\nConnection: close\r\n\r\n").toByteArray(),
+                )
+                if (method == "GET") out.write(body)
+                out.flush()
                 return@runCatching
             }
             val size = file.length()
@@ -87,7 +108,7 @@ class LocalFileServer {
                 append("Content-Type: $contentType\r\n")
                 append("Content-Length: $length\r\n")
                 append("Accept-Ranges: bytes\r\n")
-                append("Access-Control-Allow-Origin: *\r\n")
+                append("$CORS_HEADERS\r\n")
                 if (rangeHeader != null) append("Content-Range: bytes $start-$end/$size\r\n")
                 append("Connection: close\r\n\r\n")
             }
@@ -116,4 +137,15 @@ class LocalFileServer {
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
             ?.hostAddress
     }.getOrNull()
+
+    companion object {
+        private const val SUBTITLE_PATH = "sub/"
+        private const val CORS_HEADERS = "Access-Control-Allow-Origin: *\r\n" +
+            "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" +
+            "Access-Control-Allow-Headers: Content-Type, Accept-Encoding, Range\r\n" +
+            "Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges"
+
+        /** Adresse d'une piste de sous-titres, à partir de celle du fichier. */
+        fun subtitleUrl(fileUrl: String, trackId: Long) = "${fileUrl.substringBeforeLast('/')}/$SUBTITLE_PATH$trackId.vtt"
+    }
 }

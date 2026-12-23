@@ -12,6 +12,7 @@ data class CastMedia(
     val live: Boolean = false,
     /** Fichier téléchargé, diffusé par la tablette sur le Wi-Fi local. */
     val local: Boolean = false,
+    val subtitles: SubtitleTracks? = null,
 )
 
 /** Type du fichier annoncé à la Chromecast. */
