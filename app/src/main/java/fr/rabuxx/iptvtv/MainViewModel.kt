@@ -26,6 +26,7 @@ import fr.rabuxx.iptvtv.data.Favorites
 import fr.rabuxx.iptvtv.cast.CastMedia
 import fr.rabuxx.iptvtv.cast.castUrl
 import fr.rabuxx.iptvtv.data.finishedDownload
+import fr.rabuxx.iptvtv.data.offlineSubtitle
 import fr.rabuxx.iptvtv.data.DownloadItem
 import fr.rabuxx.iptvtv.data.DownloadState
 import fr.rabuxx.iptvtv.data.Downloads
@@ -583,9 +584,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Adresse du fichier sur la tablette si le téléchargement est complet, sinon null. */
+    private fun offlineUrl(id: String): String? =
+        finishedDownload(_state.value.downloads, id)?.let(downloads::fileUri)
+
     fun playDownload(item: DownloadItem) {
         val file = downloads.fileUri(item) ?: return retryDownload(item)
-        push(Route.VodPlayer(title = item.title, subtitle = item.subtitle, url = file, resumeKey = item.id))
+        push(Route.VodPlayer(title = item.title, subtitle = offlineSubtitle(item.subtitle), url = file, resumeKey = item.id))
     }
 
     fun retryDownload(item: DownloadItem) = updateDownloads { downloads.retry(item.id) }
@@ -787,11 +792,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ext = extension ?: movie.extension
         // On garde l'extension réelle (fournie par get_vod_info) pour relancer depuis « À suivre »
         val playable = movie.copy(extension = ext)
+        // Déjà téléchargé : on lit le fichier, sans passer par le serveur
+        val offline = offlineUrl(movieKey(movie))
         push(
             Route.VodPlayer(
                 title = movie.name,
-                subtitle = null,
-                url = c.movieUrl(playable, ext),
+                subtitle = if (offline != null) offlineSubtitle(null) else null,
+                url = offline ?: c.movieUrl(playable, ext),
                 resumeKey = movieKey(movie),
                 fromStart = fromStart,
                 history = HistoryItem(movie = playable, progressKey = movieKey(movie), updatedAt = now()),
@@ -848,10 +855,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun episodeRoute(series: Series, episode: Episode): Route.VodPlayer? {
         val c = client ?: return null
+        val offline = offlineUrl(episodeKey(episode))
+        val label = "Saison ${episode.season} · Épisode ${episode.number} · ${episode.title}"
         return Route.VodPlayer(
             title = series.name,
-            subtitle = "Saison ${episode.season} · Épisode ${episode.number} · ${episode.title}",
-            url = c.episodeUrl(episode),
+            subtitle = if (offline != null) offlineSubtitle(label) else label,
+            url = offline ?: c.episodeUrl(episode),
             resumeKey = episodeKey(episode),
             history = HistoryItem(
                 series = series,

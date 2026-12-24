@@ -49,6 +49,9 @@ fun nextDownload(items: List<DownloadItem>): DownloadItem? =
 fun finishedDownload(items: List<DownloadItem>, id: String): DownloadItem? =
     items.firstOrNull { it.id == id && it.state == DownloadState.Done }
 
+/** Sous-titre du lecteur quand la vidéo vient de la tablette. */
+fun offlineSubtitle(subtitle: String?): String = listOfNotNull(subtitle, "Hors ligne").joinToString(" · ")
+
 /** Libellé du bouton de téléchargement d'un contenu. */
 fun downloadLabel(item: DownloadItem?): String {
     if (item == null) return "⬇  Télécharger"

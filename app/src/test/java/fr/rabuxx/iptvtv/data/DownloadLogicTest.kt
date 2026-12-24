@@ -66,4 +66,10 @@ class DownloadLogicTest {
         assertEquals(null, finishedDownload(listOf(running, done), "m:2"))
         assertEquals(null, finishedDownload(listOf(running, done), "m:3"))
     }
+
+    @Test
+    fun leLecteurIndiqueUneLectureHorsLigne() {
+        assertEquals("Hors ligne", offlineSubtitle(null))
+        assertEquals("S1 · É2 · Hors ligne", offlineSubtitle("S1 · É2"))
+    }
 }
