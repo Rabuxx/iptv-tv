@@ -143,7 +143,7 @@ dependencies {
     implementation("androidx.tracing:tracing:1.1.0")
 
     // QR code (connexion depuis le téléphone)
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.6.0")
 
     // Rapports de plantage (actifs seulement si un DSN Sentry est fourni)
     implementation("io.sentry:sentry-android:7.22.6")
