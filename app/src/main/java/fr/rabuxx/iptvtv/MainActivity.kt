@@ -166,6 +166,9 @@ class MainActivity : ComponentActivity() {
                 AppDialogHost(state.dialog, vm)
                 cast?.let { controller ->
                     LaunchedEffect(state.subtitles) { controller.applySubtitleSettings(state.subtitles) }
+                    // La tablette envoie elle-même le fichier : en veille, elle couperait le film sur la TV
+                    val sendingFile = controller.local && controller.playing
+                    LaunchedEffect(sendingFile) { view.keepScreenOn = sendingFile }
                     Box(Modifier.fillMaxSize()) { CastOverlay(controller, state.subtitles, vm::updateSubtitles) }
                 }
             }
